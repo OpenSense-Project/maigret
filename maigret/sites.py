@@ -181,7 +181,10 @@ class MaigretSite:
         if self.url_regexp:
             match_groups = self.url_regexp.match(url)
             if match_groups:
-                return match_groups.groups()[-1].rstrip("/")
+                username = self._extract_username_group(match_groups)
+                if username is None:
+                    return None
+                return username.rstrip("/")
 
         return None
 
@@ -197,10 +200,36 @@ class MaigretSite:
         if not match_groups:
             return None
 
-        _id = match_groups.groups()[-1].rstrip("/")
+        username = self._extract_username_group(match_groups)
+        if username is None:
+            return None
+
+        _id = username.rstrip("/")
         _type = self.type
 
         return _id, _type
+
+    @staticmethod
+    def _extract_username_group(match) -> Optional[str]:
+        """
+        Pull the username capture out of a URL regex match.
+
+        URLMatcher.make_profile_url_regexp wraps the per-site username regex
+        in its own outer group right after the optional `(www.|m.)?` prefix
+        (group 1), so the username we want is always group 2 when it exists.
+
+        The original implementation used `match.groups()[-1]`, which returns
+        the *last* capture in the pattern — that breaks for sites whose
+        `regexCheck` contains its own optional inner groups (e.g.
+        House-Mixes.com's `^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$`). When the inner
+        group doesn't match, the last capture is None and `.rstrip` raises
+        AttributeError, killing recursive search for the entire run.
+        """
+        try:
+            username = match.group(2)
+        except IndexError:
+            return None
+        return username
 
     @property
     def pretty_name(self):
